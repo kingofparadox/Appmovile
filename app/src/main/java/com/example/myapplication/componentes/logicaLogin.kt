@@ -6,14 +6,17 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.myapplication.bdProvicional.AppDatabase
-import com.example.myapplication.dtos.User
+import com.example.myapplication.apis.RetrofitClient
+import com.example.myapplication.dtos.UserResponse
+import com.example.myapplication.dtos.login
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import retrofit2.HttpException
+import java.io.IOException
 
 class logicaLogin(application: Application) : AndroidViewModel(application) {
 
-    var rutInput by mutableStateOf("")
+    var correoInput by mutableStateOf("")
         private set
 
     var passwordInput by mutableStateOf("")
@@ -25,8 +28,8 @@ class logicaLogin(application: Application) : AndroidViewModel(application) {
     var cargando by mutableStateOf(false)
         private set
 
-    fun actualizarRut(nuevoRut: String) {
-        rutInput = nuevoRut
+    fun actualizarCorreo(nuevoCorreo: String) {
+        correoInput = nuevoCorreo
         mensajeError = null
     }
 
@@ -35,29 +38,37 @@ class logicaLogin(application: Application) : AndroidViewModel(application) {
         mensajeError = null
     }
 
-    fun intentarLogin(onSucces: (User) -> Unit) {
+    fun intentarLogin(onSuccess: (UserResponse) -> Unit) {
         if (cargando) return
 
-        if (rutInput.isBlank() || passwordInput.isBlank()) {
-            mensajeError = "por favor completa los campos "
+        val correoLimpio = correoInput.trim()
+        if (correoLimpio.isBlank() || passwordInput.isBlank()) {
+            mensajeError = "Por favor completa correo y contraseña"
             return
         }
 
         viewModelScope.launch {
             cargando = true
+            mensajeError = null
             try {
-                val userDao = AppDatabase.getDatabase(getApplication()).userDao()
-                val usuarioEncontrado = userDao.autenticarUsuario(rutInput.trim(), passwordInput)
-                if (usuarioEncontrado != null) {
-                    mensajeError = null
-                    onSucces(usuarioEncontrado)
-                } else {
-                    mensajeError = "RUT o contraseña incorrectos"
-                }
+                val usuario = RetrofitClient.userRolApi.postLogin(
+                    body = login(
+                        correo = correoLimpio,
+                        password = passwordInput
+                    )
+                )
+                onSuccess(usuario)
             } catch (e: CancellationException) {
                 throw e
+            } catch (e: HttpException) {
+                mensajeError = when (e.code()) {
+                    400, 401 -> "Correo o contraseña incorrectos"
+                    else -> "Error del servidor (${e.code()})"
+                }
+            } catch (e: IOException) {
+                mensajeError = "Sin conexión o servidor tardando en responder"
             } catch (e: Exception) {
-                mensajeError = "eroor al intentar inicar secion"
+                mensajeError = "Error al intentar iniciar sesión"
             } finally {
                 cargando = false
             }

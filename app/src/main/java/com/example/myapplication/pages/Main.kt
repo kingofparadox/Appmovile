@@ -1,10 +1,9 @@
 package com.example.myapplication.pages
 
 
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
+
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.MaterialTheme
+
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -12,8 +11,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.Alignment
+
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -22,28 +20,42 @@ import androidx.navigation.compose.rememberNavController
 import com.example.myapplication.componentes.Rutas
 import com.example.myapplication.componentes.nanbar
 import androidx.navigation.compose.NavHost
+import com.example.myapplication.componentes.VistaLog
 import com.example.myapplication.componentes.logicaLogin
 import com.example.myapplication.dtos.Asignatura
 import com.example.myapplication.dtos.Chats
 import  com.example.myapplication.data.JsonData
 import com.example.myapplication.dtos.User
+import com.example.myapplication.dtos.UserResponse
 
+class SessionViewModel : ViewModel() {
+    var usuarioLogeado by mutableStateOf<UserResponse?>(null)
+        private set
 
+    fun iniciarSesion(usuario: UserResponse) {
+        usuarioLogeado = usuario
+    }
+
+    fun cerrarSesion() {
+        usuarioLogeado = null
+    }
+}
 @Composable
 fun Main(sessionViewModel: SessionViewModel = viewModel()) {
     val logVista: logicaLogin = viewModel()
-    val usuario = sessionViewModel.usuarioLogeado
-    if (usuario == null) {
-        VistaLog(logVista) { usuarioAutenticado ->
-            sessionViewModel.iniciarSesion(usuarioAutenticado)
-        }}
-    else{
-            inicio(usuario) {
-                sessionViewModel.cerrarSesion()
-            }
-        }
-    }
+    val usuario: UserResponse? = sessionViewModel.usuarioLogeado
 
+    if (usuario == null) {
+        VistaLog (vistaLogin = logVista) { usuarioAutenticado: UserResponse ->
+            sessionViewModel.iniciarSesion(usuarioAutenticado)
+        }
+    } else {
+        inicio(
+            usuario = usuario,
+            onCerrarSesion = { sessionViewModel.cerrarSesion() }
+        )
+    }
+}
 @Composable
 fun inicio(usuario: User,onLogut:()-> Unit){
     val navController= rememberNavController()
@@ -115,18 +127,5 @@ fun AsignaturasRu(
                 asignaturaSeleccionada = null // Limpia el estado y regresa a la lista
             }
         )
-    }
-}
-
-class SessionViewModel : ViewModel() {
-    var usuarioLogeado by mutableStateOf<User?>(null)
-        private set
-
-    fun iniciarSesion(user: User) {
-        usuarioLogeado = user
-    }
-
-    fun cerrarSesion() {
-        usuarioLogeado = null
     }
 }

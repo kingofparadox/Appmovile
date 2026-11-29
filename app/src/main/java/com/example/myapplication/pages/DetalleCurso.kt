@@ -14,47 +14,50 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.myapplication.componentes.CursoCardDto
 import com.example.myapplication.componentes.contenidoRender
-import com.example.myapplication.dtos.Asignatura
-import com.example.myapplication.dtos.Contenido
-import com.example.myapplication.dtos.ContenidoAsignatura
-import com.example.myapplication.dtos.User
-
-
+import com.example.myapplication.dtos.ContenidoItemDto
+import com.example.myapplication.dtos.UserResponse
+import java.util.UUID
 
 @Composable
-fun DetalleAsignaturaScreen(
-    asignatura: Asignatura,
-    contenidoAsignatura: ContenidoAsignatura?,
-    usuarioLogueado: User,
-    onVolver: () -> Unit
+fun DetalleCursoScreen(
+    curso: CursoCardDto,
+    usuarioLogueado: UserResponse,
+    onVolver: () -> Unit,
+    onActualizarContenido: (List<ContenidoItemDto>) -> Unit = {}
 ) {
-    // 1. Control de permisos por rol
-    val puedeGestionarContenido = usuarioLogueado.rol.contains("DOCENTE", ignoreCase = true) ||
-            usuarioLogueado.rol.contains("Admin", ignoreCase = true)
+    val rolNormalizado = usuarioLogueado.rolId.trim().lowercase()
+    val esAdmin = rolNormalizado == "administrador" || rolNormalizado == "admin"
+    val esProfesorDelCurso = rolNormalizado == "profesor" && curso.profesorId == usuarioLogueado.id
+    val puedeGestionarContenido = esAdmin || esProfesorDelCurso
 
-    // 2. Lista de contenidos reactiva en memoria volátil
-    val listaContenidos = remember(contenidoAsignatura?.id) {
-        mutableStateListOf<Contenido>().apply {
-            contenidoAsignatura?.contenidos?.let { addAll(it) }
+    // Lista de contenidos reactiva en memoria volátil para este curso
+    val listaContenidos = remember(curso.id) {
+        mutableStateListOf<ContenidoItemDto>().apply {
+            addAll(curso.contenido)
         }
     }
 
-    // 3. Conjunto reactivo para registrar qué enlaces (LINK) han sido marcados como revisados
-    val elementosRevisados = remember(contenidoAsignatura?.id) {
+    // Conjunto reactivo para registrar qué enlaces (LINK) han sido marcados como revisados
+    val elementosRevisados = remember(curso.id) {
         mutableStateSetOf<Int>()
     }
 
-    // 4. Cálculo del porcentaje de progreso (solo se evalúan elementos tipo LINK)
+    // Cálculo del porcentaje de progreso (solo se evalúan elementos tipo LINK)
     val totalLinks = listaContenidos.count { it.tipo.equals("LINK", ignoreCase = true) }
     val linksRevisados = elementosRevisados.count { index ->
         index < listaContenidos.size && listaContenidos[index].tipo.equals("LINK", ignoreCase = true)
     }
     val progreso = if (totalLinks > 0) linksRevisados.toFloat() / totalLinks else 0f
 
-    // 5. Estados para modal de agregar/editar
+    // Estados para modal de agregar/editar
     var mostrarDialogo by remember { mutableStateOf(false) }
-    var contenidoEnEdicion by remember { mutableStateOf<Contenido?>(null) }
+    var indiceEnEdicion by remember { mutableStateOf<Int?>(null) }
+
+    fun notificarCambios() {
+        onActualizarContenido(listaContenidos.toList())
+    }
 
     Column(
         modifier = Modifier
@@ -62,13 +65,12 @@ fun DetalleAsignaturaScreen(
             .background(Color(242, 242, 242))
             .padding(16.dp)
     ) {
-        // Botón Volver
         Button(
             onClick = onVolver,
             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1B5E20)),
             shape = RoundedCornerShape(8.dp)
         ) {
-            Text(text = "← Volver a Asignaturas", color = Color.White)
+            Text(text = "← Volver a Cursos", color = Color.White)
         }
 
         Spacer(modifier = Modifier.height(16.dp))
@@ -87,9 +89,8 @@ fun DetalleAsignaturaScreen(
                     .padding(20.dp)
                     .verticalScroll(rememberScrollState())
             ) {
-                // Header Asignatura
                 Text(
-                    text = "ID: ${asignatura.Id}",
+                    text = "Código: ${curso.codigo}",
                     fontSize = 13.sp,
                     color = Color.Gray,
                     fontWeight = FontWeight.Bold
@@ -98,7 +99,7 @@ fun DetalleAsignaturaScreen(
                 Spacer(modifier = Modifier.height(4.dp))
 
                 Text(
-                    text = asignatura.Nombre,
+                    text = curso.nombreAsignatura,
                     fontSize = 20.sp,
                     fontWeight = FontWeight.Bold,
                     color = Color.Black
@@ -128,14 +129,13 @@ fun DetalleAsignaturaScreen(
 
                 HorizontalDivider(modifier = Modifier.padding(bottom = 16.dp))
 
-                // Título y botón para agregar material
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Contenido de la Asignatura:",
+                        text = "Contenido del Curso:",
                         fontWeight = FontWeight.Bold,
                         fontSize = 14.sp,
                         color = Color(0xFF1B5E20)
@@ -144,7 +144,7 @@ fun DetalleAsignaturaScreen(
                     if (puedeGestionarContenido) {
                         Button(
                             onClick = {
-                                contenidoEnEdicion = null
+                                indiceEnEdicion = null
                                 mostrarDialogo = true
                             },
                             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1B5E20)),
@@ -157,10 +157,9 @@ fun DetalleAsignaturaScreen(
 
                 Spacer(modifier = Modifier.height(12.dp))
 
-                // LISTA DE CONTENIDOS
                 if (listaContenidos.isEmpty()) {
                     Text(
-                        text = "No hay contenido disponible para esta asignatura.",
+                        text = "No hay contenido disponible para este curso.",
                         fontSize = 13.sp,
                         color = Color.Gray
                     )
@@ -194,7 +193,6 @@ fun DetalleAsignaturaScreen(
                             Column(modifier = Modifier.padding(4.dp)) {
                                 contenidoRender(item = item)
 
-                                // Solo los enlaces muestran la etiqueta interactiva de progreso
                                 if (esLink) {
                                     Text(
                                         text = if (estaRevisado) "✔ Material revisado" else "○ Toca para marcar como revisado",
@@ -205,7 +203,6 @@ fun DetalleAsignaturaScreen(
                                     )
                                 }
 
-                                // Botones de edición/eliminación para docentes
                                 if (puedeGestionarContenido) {
                                     Row(
                                         modifier = Modifier
@@ -214,7 +211,7 @@ fun DetalleAsignaturaScreen(
                                         horizontalArrangement = Arrangement.End
                                     ) {
                                         TextButton(onClick = {
-                                            contenidoEnEdicion = item
+                                            indiceEnEdicion = index
                                             mostrarDialogo = true
                                         }) {
                                             Text("Editar", fontSize = 11.sp, color = Color(0xFF1B5E20))
@@ -222,6 +219,7 @@ fun DetalleAsignaturaScreen(
                                         TextButton(onClick = {
                                             listaContenidos.removeAt(index)
                                             elementosRevisados.remove(index)
+                                            notificarCambios()
                                         }) {
                                             Text("Eliminar", fontSize = 11.sp, color = Color.Red)
                                         }
@@ -235,22 +233,92 @@ fun DetalleAsignaturaScreen(
         }
     }
 
-    // Modal Formulario para Crear / Editar
-    if (mostrarDialogo) {
-        DialogoFormularioContenido(
-            contenidoInicial = contenidoEnEdicion,
-            onDismiss = { mostrarDialogo = false },
-            onGuardar = { tipo, texto ->
-                if (contenidoEnEdicion == null) {
-                    listaContenidos.add(Contenido(tipo = tipo, contenido = texto))
-                } else {
-                    val idx = listaContenidos.indexOf(contenidoEnEdicion)
-                    if (idx != -1) {
-                        listaContenidos[idx] = Contenido(tipo = tipo, contenido = texto)
-                    }
-                }
+    if (mostrarDialogo && puedeGestionarContenido) {
+        val itemActual = indiceEnEdicion?.let { idx -> listaContenidos.getOrNull(idx) }
+
+        DialogoFormularioContenidoItem(
+            contenidoInicial = itemActual,
+            onDismiss = {
                 mostrarDialogo = false
+                indiceEnEdicion = null
+            },
+            onGuardar = { titulo, tipo, url ->
+                val nuevoItem = ContenidoItemDto(
+                    id = itemActual?.id ?: UUID.randomUUID().toString(),
+                    titulo = titulo,
+                    tipo = tipo,
+                    url = url
+                )
+                val idx = indiceEnEdicion
+                if (idx == null) {
+                    listaContenidos.add(nuevoItem)
+                } else if (idx in listaContenidos.indices) {
+                    listaContenidos[idx] = nuevoItem
+                }
+                notificarCambios()
+                mostrarDialogo = false
+                indiceEnEdicion = null
             }
         )
     }
+}
+
+@Composable
+private fun DialogoFormularioContenidoItem(
+    contenidoInicial: ContenidoItemDto?,
+    onDismiss: () -> Unit,
+    onGuardar: (titulo: String, tipo: String, url: String) -> Unit
+) {
+    var tituloInput by remember(contenidoInicial) { mutableStateOf(contenidoInicial?.titulo ?: "") }
+    var tipoInput by remember(contenidoInicial) { mutableStateOf(contenidoInicial?.tipo ?: "LINK") }
+    var urlInput by remember(contenidoInicial) { mutableStateOf(contenidoInicial?.url ?: "") }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                text = if (contenidoInicial == null) "Agregar Contenido" else "Editar Contenido",
+                fontWeight = FontWeight.Bold
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = tituloInput,
+                    onValueChange = { tituloInput = it },
+                    label = { Text("Título") },
+                    singleLine = true
+                )
+                OutlinedTextField(
+                    value = tipoInput,
+                    onValueChange = { tipoInput = it.uppercase() },
+                    label = { Text("Tipo (LINK, PDF, VIDEO, OTRO)") },
+                    singleLine = true
+                )
+                OutlinedTextField(
+                    value = urlInput,
+                    onValueChange = { urlInput = it },
+                    label = { Text("URL o referencia") },
+                    singleLine = true
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    if (tituloInput.isNotBlank() && tipoInput.isNotBlank() && urlInput.isNotBlank()) {
+                        onGuardar(tituloInput.trim(), tipoInput.trim(), urlInput.trim())
+                    }
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1B5E20))
+            ) {
+                Text("Guardar", color = Color.White)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancelar", color = Color.Gray)
+            }
+        }
+    )
 }

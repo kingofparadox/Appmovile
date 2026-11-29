@@ -13,31 +13,39 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.myapplication.componentes.cardAsignatura
-import com.example.myapplication.dtos.Asignatura
-import com.example.myapplication.dtos.ContenidoAsignatura
-import com.example.myapplication.dtos.User
+import com.example.myapplication.componentes.CursoCardDto
+import com.example.myapplication.componentes.cardCurso
+import com.example.myapplication.dtos.UserResponse
 
 @Composable
-fun HoemAsigntura(
-    asignaturasIniciales: List<Asignatura>,
-    usuarioLogueado: User,
-    onAsignatura: (Asignatura) -> Unit
+fun HomeCursos(
+    cursosIniciales: List<CursoCardDto>,
+    usuarioLogueado: UserResponse,
+    onCursoClick: (CursoCardDto) -> Unit,
+    onCrearCurso: (codigo: String, nombreAsignatura: String, profesorId: Int) -> Unit = { _, _, _ -> }
 ) {
-    val puedeGestionar = usuarioLogueado.rol.contains("Profesor", ignoreCase = true) ||
-            usuarioLogueado.rol.contains("Docente", ignoreCase = true) ||
-            usuarioLogueado.rol.contains("Admin", ignoreCase = true)
+    val rolNormalizado = usuarioLogueado.rolId.trim().lowercase()
+    val esAdmin = rolNormalizado == "administrador" || rolNormalizado == "admin"
+    val esProfesor = rolNormalizado == "profesor"
+    val puedeCrear = esAdmin || esProfesor
 
-
-    val listaAsignaturas = remember {
-        mutableStateListOf<Asignatura>().apply {
-            addAll(asignaturasIniciales)
+    val listaCursos = remember {
+        mutableStateListOf<CursoCardDto>().apply {
+            addAll(cursosIniciales)
         }
     }
 
+    LaunchedEffect(cursosIniciales) {
+        listaCursos.clear()
+        listaCursos.addAll(cursosIniciales)
+    }
+
     var mostrarDialogo by remember { mutableStateOf(false) }
-    var idInput by remember { mutableStateOf("") }
-    var nombreInput by remember { mutableStateOf("") }
+    var codigoInput by remember { mutableStateOf("") }
+    var asignaturaInput by remember { mutableStateOf("") }
+    var profesorIdInput by remember {
+        mutableStateOf(if (esProfesor) usuarioLogueado.id.toString() else "")
+    }
 
     Box(
         modifier = Modifier
@@ -49,7 +57,6 @@ fun HoemAsigntura(
         Column(
             modifier = Modifier.fillMaxSize()
         ) {
-
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -58,17 +65,22 @@ fun HoemAsigntura(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Asignaturas Disponibles",
+                    text = when {
+                        esAdmin -> "Todos los Cursos"
+                        esProfesor -> "Mis Cursos (Docente)"
+                        else -> "Mis Cursos"
+                    },
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold,
                     color = Color(0xFF1B5E20)
                 )
 
-                if (puedeGestionar) {
+                if (puedeCrear) {
                     Button(
                         onClick = {
-                            idInput = ""
-                            nombreInput = ""
+                            codigoInput = ""
+                            asignaturaInput = ""
+                            profesorIdInput = if (esProfesor) usuarioLogueado.id.toString() else ""
                             mostrarDialogo = true
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1B5E20)),
@@ -80,7 +92,6 @@ fun HoemAsigntura(
             }
 
             Spacer(modifier = Modifier.height(8.dp))
-
 
             Card(
                 modifier = Modifier
@@ -95,21 +106,20 @@ fun HoemAsigntura(
                     contentPadding = PaddingValues(20.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    if (listaAsignaturas.isEmpty()) {
+                    if (listaCursos.isEmpty()) {
                         item {
                             Text(
-                                text = "No hay asignaturas registradas.",
+                                text = "No hay cursos disponibles.",
                                 fontSize = 13.sp,
                                 color = Color.Gray,
                                 modifier = Modifier.padding(16.dp)
                             )
                         }
                     } else {
-                        itemsIndexed(listaAsignaturas) { index, asignatura ->
-
-                            cardAsignatura(
-                                asignaturas = asignatura,
-                                onClik = { onAsignatura(asignatura) }
+                        itemsIndexed(listaCursos, key = { _, item -> item.id }) { _, curso ->
+                            cardCurso(
+                                curso = curso,
+                                onClick = { onCursoClick(curso) }
                             )
                         }
                     }
@@ -118,40 +128,56 @@ fun HoemAsigntura(
         }
     }
 
-    // 3. Diálogo flotante simple para agregar una nueva asignatura (si es Docente/Admin)
-    if (mostrarDialogo) {
+    if (mostrarDialogo && puedeCrear) {
         AlertDialog(
             onDismissRequest = { mostrarDialogo = false },
-            title = { Text(text = "Crear Nueva Asignatura", fontWeight = FontWeight.Bold) },
+            title = { Text(text = "Crear Nuevo Curso", fontWeight = FontWeight.Bold) },
             text = {
                 Column(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     OutlinedTextField(
-                        value = idInput,
-                        onValueChange = { idInput = it },
-                        label = { Text("ID (ej: ASIG-105)") },
+                        value = codigoInput,
+                        onValueChange = { codigoInput = it },
+                        label = { Text("Código (ej: DIEP-101)") },
                         singleLine = true
                     )
                     OutlinedTextField(
-                        value = nombreInput,
-                        onValueChange = { nombreInput = it },
+                        value = asignaturaInput,
+                        onValueChange = { asignaturaInput = it },
                         label = { Text("Nombre de la Asignatura") },
                         singleLine = true
                     )
+                    if (esAdmin) {
+                        OutlinedTextField(
+                            value = profesorIdInput,
+                            onValueChange = { profesorIdInput = it.filter { ch -> ch.isDigit() } },
+                            label = { Text("ID Profesor") },
+                            singleLine = true
+                        )
+                    }
                 }
             },
             confirmButton = {
                 Button(
                     onClick = {
-                        if (idInput.isNotBlank() && nombreInput.isNotBlank()) {
-                            val nueva = Asignatura(
-                                Id = idInput,
-                                Nombre = nombreInput,
-                                Profesor = mutableListOf(),
-                                contendio = ContenidoAsignatura(id = idInput, contenidos = mutableListOf())
+                        val profId = if (esProfesor) {
+                            usuarioLogueado.id
+                        } else {
+                            profesorIdInput.toIntOrNull() ?: usuarioLogueado.id
+                        }
+
+                        if (codigoInput.isNotBlank() && asignaturaInput.isNotBlank()) {
+                            val nuevoId = (listaCursos.maxOfOrNull { it.id } ?: 0) + 1
+                            val nuevoCurso = CursoCardDto(
+                                id = nuevoId,
+                                codigo = codigoInput.trim(),
+                                nombreAsignatura = asignaturaInput.trim(),
+                                profesorId = profId,
+                                contenido = emptyList()
                             )
-                            listaAsignaturas.add(nueva)
+                            listaCursos.add(nuevoCurso)
+                            onCrearCurso(codigoInput.trim(), asignaturaInput.trim(), profId)
                             mostrarDialogo = false
                         }
                     },

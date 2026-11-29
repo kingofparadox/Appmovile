@@ -1,5 +1,6 @@
 package com.example.myapplication.componentes
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -11,36 +12,43 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.myapplication.dtos.Contenido
+import com.example.myapplication.dtos.ContenidoItemDto
 
 @Composable
-fun contenidoRender(item: Contenido )
-{
+fun contenidoRender(item: ContenidoItemDto) {
     Card(
-        modifier = Modifier.fillMaxWidth().
-        padding(vertical = 4.dp),
-        colors = CardDefaults.cardColors(containerColor = Color(242,242,242)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp),
+        colors = CardDefaults.cardColors(containerColor = Color(242, 242, 242)),
         shape = RoundedCornerShape(6.dp)
     ) {
-        when(item.tipo){
-            "LINK"->{
+        when (item.tipo.uppercase()) {
+            "LINK" -> {
+                Column(modifier = Modifier.padding(12.dp)) {
+                    Text(
+                        text = item.titulo,
+                        color = Color(51, 51, 51),
+                        fontSize = 13.sp
+                    )
+                    Text(
+                        text = "enlace: ${item.url}",
+                        color = Color(0, 0, 242),
+                        fontSize = 13.sp
+                    )
+                }
+            }
+            "TEXTO" -> {
                 Text(
-                    "enlase: ${item.contenido}",
-                    color = Color(0,0,242),
+                    text = item.url,
+                    color = Color(51, 51, 51),
                     fontSize = 13.sp,
                     modifier = Modifier.padding(12.dp)
                 )
             }
-            "TEXTO"->{
+            else -> {
                 Text(
-                    item.contenido,
-                    color = Color(51,51,51),
-                    fontSize = 13.sp,
-                    modifier = Modifier.padding(12.dp)
-                )
-            }else->{
-                Text(
-                    text = item.contenido,
+                    text = item.url,
                     color = Color.DarkGray,
                     fontSize = 13.sp,
                     modifier = Modifier.padding(12.dp)

@@ -1,4 +1,4 @@
-package com.example.myapplication.pages
+package com.example.myapplication.componentes
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -28,14 +28,12 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.myapplication.componentes.logicaLogin
-import com.example.myapplication.dtos.User
-
+import com.example.myapplication.dtos.UserResponse
 
 @Composable
 fun VistaLog(
     vistaLogin: logicaLogin,
-    onLogin: (User) -> Unit
+    onLogin: (UserResponse) -> Unit
 ) {
     Box(
         Modifier
@@ -43,7 +41,7 @@ fun VistaLog(
             .background(Color(242, 242, 242)),
         Alignment.Center
     ) {
-        Card (
+        Card(
             Modifier
                 .fillMaxWidth(0.88f)
                 .wrapContentHeight(),
@@ -51,8 +49,10 @@ fun VistaLog(
             elevation = CardDefaults.cardElevation(4.dp),
             shape = RoundedCornerShape(16.dp)
         ) {
-            Column (
-                Modifier.fillMaxWidth().padding(24.dp),
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Text(
@@ -64,16 +64,17 @@ fun VistaLog(
                 Spacer(Modifier.height(24.dp))
 
                 Text(
-                    text = "Ingrese su RUT y contraseña para continuar",
+                    text = "Ingrese su correo y contraseña para continuar",
                     fontSize = 12.sp,
                     color = Color.Gray
                 )
                 Spacer(Modifier.height(16.dp))
 
                 OutlinedTextField(
-                    value = vistaLogin.rutInput,
-                    onValueChange = { vistaLogin.actualizarRut(it) },
-                    label = { Text("Rut( ej: 12.222.223-7)") },
+                    value = vistaLogin.correoInput,
+                    onValueChange = { vistaLogin.actualizarCorreo(it) },
+                    label = { Text("Correo (ej: usuario@correo.cl)") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp)
@@ -86,6 +87,7 @@ fun VistaLog(
                     label = { Text("Contraseña") },
                     singleLine = true,
                     visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp)
                 )
@@ -105,16 +107,26 @@ fun VistaLog(
                 Button(
                     onClick = { vistaLogin.intentarLogin { onLogin(it) } },
                     enabled = !vistaLogin.cargando,
-                    modifier = Modifier.fillMaxWidth().height(50.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(50.dp),
                     colors = ButtonDefaults.buttonColors(Color(27, 94, 32)),
                     shape = RoundedCornerShape(12.dp)
                 ) {
-                    Text(
-                        "Iniciar Sesion",
-                        color = Color.White,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Bold
-                    )
+                    if (vistaLogin.cargando) {
+                        CircularProgressIndicator(
+                            color = Color.White,
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    } else {
+                        Text(
+                            "Iniciar Sesion",
+                            color = Color.White,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                 }
             }
         }
