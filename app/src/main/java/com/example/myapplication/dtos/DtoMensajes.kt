@@ -35,3 +35,7 @@ data class MensajeHiloResponseDto(
     val profesorId: Int,
     val chats: List<MensajeChatDto> = emptyList()
 )
+
+data class perry(
+    val loku : String
+)
