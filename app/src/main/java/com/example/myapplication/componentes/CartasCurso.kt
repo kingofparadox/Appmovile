@@ -77,3 +77,4 @@ fun CursoResponseDto.toCursoCardDto(nombreAsignatura: String): CursoCardDto {
         contenido = this.contenido
     )
 }
+

@@ -11,21 +11,21 @@ import retrofit2.http.Path
 
 interface AsignaturasApi {
 
-    @GET("asignaturas")
+    @GET("asignatura")
     suspend fun getAsignaturas(): List<ResponseAsignatura>
 
-    @GET("asignaturas/{id}")
+    @GET("asignatura/{id}")
     suspend fun getAsignaturaById(@Path("id") id: Int): ResponseAsignatura
 
-    @POST("asignaturas")
+    @POST("asignatura")
     suspend fun postAsignatura(@Body body: CreateAsignatura): ResponseAsignatura
 
-    @PATCH("asignaturas/{id}")
+    @PATCH("asignatura/{id}")
     suspend fun patchAsignatura(
         @Path("id") id: Int,
         @Body body: UpdateAsignatura
     ): ResponseAsignatura
 
-    @DELETE("asignaturas/{id}")
+    @DELETE("asignatura/{id}")
     suspend fun deleteAsignatura(@Path("id") id: Int)
 }

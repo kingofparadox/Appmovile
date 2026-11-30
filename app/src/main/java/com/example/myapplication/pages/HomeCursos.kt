@@ -3,7 +3,7 @@ package com.example.myapplication.pages
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -28,17 +28,6 @@ fun HomeCursos(
     val esAdmin = rolNormalizado == "administrador" || rolNormalizado == "admin"
     val esProfesor = rolNormalizado == "profesor"
     val puedeCrear = esAdmin || esProfesor
-
-    val listaCursos = remember {
-        mutableStateListOf<CursoCardDto>().apply {
-            addAll(cursosIniciales)
-        }
-    }
-
-    LaunchedEffect(cursosIniciales) {
-        listaCursos.clear()
-        listaCursos.addAll(cursosIniciales)
-    }
 
     var mostrarDialogo by remember { mutableStateOf(false) }
     var codigoInput by remember { mutableStateOf("") }
@@ -106,7 +95,7 @@ fun HomeCursos(
                     contentPadding = PaddingValues(20.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    if (listaCursos.isEmpty()) {
+                    if (cursosIniciales.isEmpty()) {
                         item {
                             Text(
                                 text = "No hay cursos disponibles.",
@@ -116,7 +105,7 @@ fun HomeCursos(
                             )
                         }
                     } else {
-                        itemsIndexed(listaCursos, key = { _, item -> item.id }) { _, curso ->
+                        items(cursosIniciales, key = { it.id }) { curso ->
                             cardCurso(
                                 curso = curso,
                                 onClick = { onCursoClick(curso) }
@@ -167,17 +156,13 @@ fun HomeCursos(
                             profesorIdInput.toIntOrNull() ?: usuarioLogueado.id
                         }
 
-                        if (codigoInput.isNotBlank() && asignaturaInput.isNotBlank()) {
-                            val nuevoId = (listaCursos.maxOfOrNull { it.id } ?: 0) + 1
-                            val nuevoCurso = CursoCardDto(
-                                id = nuevoId,
-                                codigo = codigoInput.trim(),
-                                nombreAsignatura = asignaturaInput.trim(),
-                                profesorId = profId,
-                                contenido = emptyList()
-                            )
-                            listaCursos.add(nuevoCurso)
-                            onCrearCurso(codigoInput.trim(), asignaturaInput.trim(), profId)
+                        val codigoLimpio = codigoInput.trim()
+                        val nombreAsigLimpio = asignaturaInput.trim()
+
+                        if (codigoLimpio.isNotBlank() && nombreAsigLimpio.isNotBlank()) {
+                            // La lista visible depende solo de cursosIniciales:
+                            // quien llama debe crear el curso en el backend y refrescar la lista.
+                            onCrearCurso(codigoLimpio, nombreAsigLimpio, profId)
                             mostrarDialogo = false
                         }
                     },

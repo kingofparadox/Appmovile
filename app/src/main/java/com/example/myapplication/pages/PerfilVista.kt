@@ -1,4 +1,4 @@
-package com.example.myapplication.componentes
+package com.example.myapplication.pages
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -33,6 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.myapplication.componentes.PerfilEdit
 import com.example.myapplication.componentes.wiemodels.perfilWimodels.PerfilViewModel
 import com.example.myapplication.dtos.UserResponse
 
@@ -111,7 +112,7 @@ fun PerfilVita(
 
                 HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
 
-                PerfilEdit(label = "Nombre", value = nombreEdit, edotor = isEditing) {
+                PerfilEdit (label = "Nombre", value = nombreEdit, edotor = isEditing) {
                     nombreEdit = it
                     perfilViewModel.limpiarError()
                 }

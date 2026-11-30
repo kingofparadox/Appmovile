@@ -6,6 +6,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.myapplication.apis.RetrofitClient
+import com.example.myapplication.componentes.CursoCardDto
 import com.example.myapplication.dtos.ActualizarCursoDto
 import com.example.myapplication.dtos.CursoResponseDto
 import com.example.myapplication.dtos.UserResponse
@@ -19,34 +20,65 @@ class CursoViewModel : ViewModel() {
     var cursosPersistidos by mutableStateOf<List<CursoResponseDto>>(emptyList())
         private set
 
+    var cursosCards by mutableStateOf<List<CursoCardDto>>(emptyList())
+        private set
+
     var cargando by mutableStateOf(false)
         private set
 
     var mensajeError by mutableStateOf<String?>(null)
         private set
 
+    suspend fun construirCardsCursos(
+        cursos: List<CursoResponseDto>
+    ): List<CursoCardDto> {
+        return cursos.map { curso ->
+            val nombreAsignatura = try {
+                RetrofitClient.asignaturasApi
+                    .getAsignaturaById(curso.idAsignatura)
+                    .nombre
+            } catch (e: CancellationException) {
+                throw e // nunca tragarse una cancelación de corrutina
+            } catch (e: Exception) {
+                android.util.Log.e("ASIG_DEBUG", "Falló idAsignatura=${curso.idAsignatura}", e)
+                "Asignatura #${curso.idAsignatura}"
+            }
+
+            android.util.Log.d("ASIG_DEBUG", "nombreAsignatura = $nombreAsignatura")
+
+            val card = CursoCardDto(
+                id = curso.id,
+                codigo = curso.codigo,
+                nombreAsignatura = nombreAsignatura,
+                profesorId = curso.profesorId,
+                contenido = curso.contenido
+            )
+
+            android.util.Log.d("CARD_DEBUG", "CursoCard = $card")
+            card
+        }
+    }
+
     fun resolverCursos(
         cursosParametro: List<CursoResponseDto>,
         usuario: UserResponse,
         onResultado: (List<CursoResponseDto>) -> Unit = {}
     ) {
-        if (cursosParametro.isNotEmpty()) {
-            cursosPersistidos = cursosParametro.toList()
-            mensajeError = null
-            onResultado(cursosPersistidos)
-            return
-        }
-
         viewModelScope.launch {
             cargando = true
             mensajeError = null
             try {
-                val desdeApi = RetrofitClient.cursosApi.getCursos()
-                val filtrados = filtrarPorRol(
-                    cursos = desdeApi,
-                    usuario = usuario
-                )
-                cursosPersistidos = filtrados.toList()
+                val baseCursos = if (cursosParametro.isNotEmpty()) {
+                    cursosParametro.toList()
+                } else {
+                    filtrarPorRol(
+                        cursos = RetrofitClient.cursosApi.getCursos(),
+                        usuario = usuario
+                    )
+                }
+
+                cursosPersistidos = baseCursos
+                cursosCards = construirCardsCursos(baseCursos)
                 onResultado(cursosPersistidos)
             } catch (e: CancellationException) {
                 throw e
@@ -126,6 +158,7 @@ class CursoViewModel : ViewModel() {
                 cursosPersistidos = cursosPersistidos.map {
                     if (it.id == cursoId) actualizado else it
                 }
+                cursosCards = construirCardsCursos(cursosPersistidos)
                 onSuccess(actualizado)
             } catch (e: CancellationException) {
                 throw e
@@ -158,6 +191,7 @@ class CursoViewModel : ViewModel() {
             try {
                 RetrofitClient.cursosApi.deleteCurso(cursoId)
                 cursosPersistidos = cursosPersistidos.filterNot { it.id == cursoId }
+                cursosCards = cursosCards.filterNot { it.id == cursoId }
                 onSuccess()
             } catch (e: CancellationException) {
                 throw e

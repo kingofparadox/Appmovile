@@ -11,7 +11,7 @@ sealed  class Rutas(
     val title: String,
     val icon: ImageVector
 ) {
-    object Asignaturas: Rutas("asignaturas", "Asignaturas",Icons.Default.Folder)
+    object Asignaturas: Rutas("asignaturas", "Cursos",Icons.Default.Folder)
     object Mensajes: Rutas("mensajes", "Mensajes",Icons.Default.Message)
     object Perfil: Rutas("perfil", "Perfil",Icons.Default.Settings)
 }
