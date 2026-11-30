@@ -22,21 +22,31 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.myapplication.dtos. Asignatura
-import com.example.myapplication.dtos.Chats
-
+import com.example.myapplication.dtos.MensajeHiloResponseDto
 
 @Composable
-fun ChatCard(chat: Chats, onClick: () -> Unit) {
+fun ChatCard(
+    hilo: MensajeHiloResponseDto,
+    onClick: () -> Unit,
+    remitenteLabel: String = "Usuario #${hilo.remitenteId}",
+    cursoLabel: String = "Curso #${hilo.cursoId}"
+) {
+    val ultimoMensaje = hilo.chats.lastOrNull()
+    val cantidadRespuestas = ultimoMensaje?.respuestas?.size ?: 0
+    val tituloHilo = if (cantidadRespuestas > 0) {
+        "Hilo #${hilo.id} ($cantidadRespuestas resp.)"
+    } else {
+        "Hilo #${hilo.id}"
+    }
+
     Card(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 6.dp)
-            .clickable{onClick()},
+            .clickable { onClick() },
         colors = CardDefaults.cardColors(containerColor = Color.White),
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
         shape = RoundedCornerShape(12.dp)
@@ -47,7 +57,6 @@ fun ChatCard(chat: Chats, onClick: () -> Unit) {
                 .padding(12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-
             Surface(
                 modifier = Modifier.size(44.dp),
                 shape = CircleShape,
@@ -55,7 +64,7 @@ fun ChatCard(chat: Chats, onClick: () -> Unit) {
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Text(
-                        text = chat.remitente.take(1).uppercase(),
+                        text = remitenteLabel.firstOrNull()?.uppercase() ?: "?",
                         fontWeight = FontWeight.Bold,
                         color = Color.DarkGray
                     )
@@ -64,11 +73,9 @@ fun ChatCard(chat: Chats, onClick: () -> Unit) {
 
             Spacer(modifier = Modifier.width(12.dp))
 
-
             Column(
                 modifier = Modifier.weight(1f)
             ) {
-
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -78,9 +85,8 @@ fun ChatCard(chat: Chats, onClick: () -> Unit) {
                         modifier = Modifier.weight(1f, fill = false),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-
                         Text(
-                            text = chat.remitente,
+                            text = remitenteLabel,
                             fontWeight = FontWeight.Bold,
                             fontSize = 14.sp,
                             color = Color(0xFF1B5E20),
@@ -90,9 +96,8 @@ fun ChatCard(chat: Chats, onClick: () -> Unit) {
 
                         Spacer(modifier = Modifier.width(8.dp))
 
-
                         Text(
-                            text = chat.Asignatura,
+                            text = cursoLabel,
                             fontSize = 12.sp,
                             color = Color.Gray,
                             maxLines = 1,
@@ -102,19 +107,19 @@ fun ChatCard(chat: Chats, onClick: () -> Unit) {
 
                     Spacer(modifier = Modifier.width(8.dp))
 
-
                     Text(
-                        text = chat.hora,
+                        text = ultimoMensaje?.enviadoEn.orEmpty(),
                         fontSize = 11.sp,
-                        color = Color.Gray
+                        color = Color.Gray,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
 
                 Spacer(modifier = Modifier.height(4.dp))
 
-
                 Text(
-                    text = chat.mensaje.titulo,
+                    text = tituloHilo,
                     fontWeight = FontWeight.SemiBold,
                     fontSize = 13.sp,
                     color = Color.Black,
@@ -122,9 +127,8 @@ fun ChatCard(chat: Chats, onClick: () -> Unit) {
                     overflow = TextOverflow.Ellipsis
                 )
 
-
                 Text(
-                    text = chat.mensaje.cuerpo,
+                    text = ultimoMensaje?.texto ?: "Sin mensajes aún",
                     fontSize = 12.sp,
                     color = Color.DarkGray,
                     maxLines = 1,
