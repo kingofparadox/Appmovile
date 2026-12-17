@@ -11,11 +11,16 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.myapplication.componentes.CursoCardDto
+import com.example.myapplication.componentes.ProgresoRevisadoCache
+import com.example.myapplication.componentes.abrirEnlace
 import com.example.myapplication.componentes.contenidoRender
+import com.example.myapplication.componentes.wiemodels.perfilWimodels.ArchivosViewModel
+import com.example.myapplication.componentes.wiemodels.perfilWimodels.abrirArchivo
 import com.example.myapplication.dtos.ContenidoItemDto
 import com.example.myapplication.dtos.UserResponse
 import java.util.UUID
@@ -24,39 +29,68 @@ import java.util.UUID
 fun DetalleCursoScreen(
     curso: CursoCardDto,
     usuarioLogueado: UserResponse,
+    archivosViewModel: ArchivosViewModel,
     onVolver: () -> Unit,
     onActualizarContenido: (List<ContenidoItemDto>) -> Unit = {}
 ) {
+    val context = LocalContext.current
     val rolNormalizado = usuarioLogueado.rolId.trim().lowercase()
     val esAdmin = rolNormalizado == "administrador" || rolNormalizado == "admin"
     val esProfesorDelCurso = rolNormalizado == "profesor" && curso.profesorId == usuarioLogueado.id
     val puedeGestionarContenido = esAdmin || esProfesorDelCurso
 
-    // Lista de contenidos reactiva en memoria volátil para este curso
+    val cacheProgreso = remember(context) {
+        ProgresoRevisadoCache(context.applicationContext)
+    }
+    val claveProgreso = remember(curso.id, usuarioLogueado.id) {
+        "u_${usuarioLogueado.id}_c_${curso.id}"
+    }
+
     val listaContenidos = remember(curso.id) {
         mutableStateListOf<ContenidoItemDto>().apply {
             addAll(curso.contenido)
         }
     }
 
-    // Conjunto reactivo para registrar qué enlaces (LINK) han sido marcados como revisados
-    val elementosRevisados = remember(curso.id) {
-        mutableStateSetOf<Int>()
+    val idsRevisados = remember(curso.id, usuarioLogueado.id) {
+        mutableStateSetOf<String>()
     }
 
-    // Cálculo del porcentaje de progreso (solo se evalúan elementos tipo LINK)
-    val totalLinks = listaContenidos.count { it.tipo.equals("LINK", ignoreCase = true) }
-    val linksRevisados = elementosRevisados.count { index ->
-        index < listaContenidos.size && listaContenidos[index].tipo.equals("LINK", ignoreCase = true)
+    LaunchedEffect(claveProgreso) {
+        idsRevisados.clear()
+        idsRevisados.addAll(cacheProgreso.cargarIds(claveProgreso))
     }
-    val progreso = if (totalLinks > 0) linksRevisados.toFloat() / totalLinks else 0f
 
-    // Estados para modal de agregar/editar
+    // Excluye elementos tipo TEXTO/TEXT: solo cuentan enlaces y archivos/multimedia
+    val clavesEvaluables = listaContenidos.mapIndexedNotNull { idx, item ->
+        val tipoUpper = item.tipo.trim().uppercase()
+        if (tipoUpper in setOf("TEXTO", "TEXT")) {
+            null
+        } else {
+            item.id ?: "item_$idx"
+        }
+    }
+    val totalContenidos = clavesEvaluables.size
+    val contenidosRevisados = clavesEvaluables.count { it in idsRevisados }
+    val progreso = if (totalContenidos > 0) contenidosRevisados.toFloat() / totalContenidos else 0f
+
     var mostrarDialogo by remember { mutableStateOf(false) }
     var indiceEnEdicion by remember { mutableStateOf<Int?>(null) }
 
+    val errorDescarga = archivosViewModel.mensajeError
+
     fun notificarCambios() {
         onActualizarContenido(listaContenidos.toList())
+    }
+
+    fun persistirRevisados() {
+        cacheProgreso.guardarIds(claveProgreso, idsRevisados.toSet())
+    }
+
+    fun marcarComoRevisado(clave: String) {
+        if (idsRevisados.add(clave)) {
+            persistirRevisados()
+        }
     }
 
     Column(
@@ -107,10 +141,9 @@ fun DetalleCursoScreen(
 
                 Spacer(modifier = Modifier.height(16.dp))
 
-                // BARRA DE PROGRESO DE AUTOAPRENDIZAJE
-                if (totalLinks > 0) {
+                if (totalContenidos > 0) {
                     Text(
-                        text = "Progreso de lectura/revisión: ${(progreso * 100).toInt()}%",
+                        text = "Progreso del curso: ${(progreso * 100).toInt()}% ($contenidosRevisados/$totalContenidos)",
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         color = Color(0xFF1B5E20)
@@ -125,6 +158,15 @@ fun DetalleCursoScreen(
                         trackColor = Color(0xFFE0E0E0),
                     )
                     Spacer(modifier = Modifier.height(16.dp))
+                }
+
+                if (!errorDescarga.isNullOrBlank()) {
+                    Text(
+                        text = errorDescarga,
+                        fontSize = 12.sp,
+                        color = Color.Red,
+                        modifier = Modifier.padding(bottom = 12.dp)
+                    )
                 }
 
                 HorizontalDivider(modifier = Modifier.padding(bottom = 16.dp))
@@ -165,8 +207,11 @@ fun DetalleCursoScreen(
                     )
                 } else {
                     listaContenidos.forEachIndexed { index, item ->
-                        val esLink = item.tipo.equals("LINK", ignoreCase = true)
-                        val estaRevisado = elementosRevisados.contains(index)
+                        val tipoUpper = item.tipo.trim().uppercase()
+                        val esTexto = tipoUpper in setOf("TEXTO", "TEXT")
+                        val esLink = tipoUpper in setOf("LINK", "ENLACE", "URL")
+                        val claveItem = item.id ?: "item_$index"
+                        val estaRevisado = !esTexto && claveItem in idsRevisados
 
                         Card(
                             modifier = Modifier
@@ -175,32 +220,53 @@ fun DetalleCursoScreen(
                                 .then(
                                     if (esLink) {
                                         Modifier.clickable {
-                                            if (estaRevisado) {
-                                                elementosRevisados.remove(index)
-                                            } else {
-                                                elementosRevisados.add(index)
-                                            }
+                                            // Abre el enlace y lo cuenta como revisado
+                                            abrirEnlace(context, item.url.orEmpty())
+                                            marcarComoRevisado(claveItem)
                                         }
                                     } else {
                                         Modifier
                                     }
                                 ),
                             colors = CardDefaults.cardColors(
-                                containerColor = if (esLink && estaRevisado) Color(0xFFE8F5E9) else Color(242, 242, 242)
+                                containerColor = if (estaRevisado) Color(0xFFE8F5E9) else Color(242, 242, 242)
                             ),
                             shape = RoundedCornerShape(6.dp)
                         ) {
                             Column(modifier = Modifier.padding(4.dp)) {
-                                contenidoRender(item = item)
+                                contenidoRender(
+                                    item = item,
+                                    descargandoArchivoId = archivosViewModel.archivoDescargandoId,
+                                    onDescargarArchivo = { archivo ->
+                                        marcarComoRevisado(claveItem)
+                                        archivosViewModel.bajarArchivo(
+                                            archivo = archivo,
+                                            resolver = context.contentResolver,
+                                            onSuccess = { uri ->
+                                                abrirArchivo(context, uri, archivo.mediaType)
+                                            }
+                                        )
+                                    }
+                                )
 
-                                if (esLink) {
-                                    Text(
-                                        text = if (estaRevisado) "✔ Material revisado" else "○ Toca para marcar como revisado",
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Medium,
-                                        color = if (estaRevisado) Color(0xFF2E7D32) else Color.Gray,
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp)
-                                    )
+                                if (!esTexto) {
+                                    if (estaRevisado) {
+                                        Text(
+                                            text = "✔ Revisado",
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            color = Color(0xFF2E7D32),
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp)
+                                        )
+                                    } else if (esLink) {
+                                        Text(
+                                            text = "○ Toca para abrir el enlace",
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            color = Color.Gray,
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp)
+                                        )
+                                    }
                                 }
 
                                 if (puedeGestionarContenido) {
@@ -217,8 +283,9 @@ fun DetalleCursoScreen(
                                             Text("Editar", fontSize = 11.sp, color = Color(0xFF1B5E20))
                                         }
                                         TextButton(onClick = {
+                                            idsRevisados.remove(claveItem)
+                                            persistirRevisados()
                                             listaContenidos.removeAt(index)
-                                            elementosRevisados.remove(index)
                                             notificarCambios()
                                         }) {
                                             Text("Eliminar", fontSize = 11.sp, color = Color.Red)
@@ -236,24 +303,35 @@ fun DetalleCursoScreen(
     if (mostrarDialogo && puedeGestionarContenido) {
         val itemActual = indiceEnEdicion?.let { idx -> listaContenidos.getOrNull(idx) }
 
-        DialogoFormularioContenidoItem(
+        DialogoFormularioContenido(
             contenidoInicial = itemActual,
+            usuario = usuarioLogueado,
+            archivosViewModel = archivosViewModel,
             onDismiss = {
                 mostrarDialogo = false
                 indiceEnEdicion = null
             },
-            onGuardar = { titulo, tipo, url ->
-                val nuevoItem = ContenidoItemDto(
-                    id = itemActual?.id ?: UUID.randomUUID().toString(),
-                    titulo = titulo,
-                    tipo = tipo,
-                    url = url
+            onGuardar = { itemGuardado: ContenidoItemDto ->
+                val esTextoOLink = itemGuardado.tipo.trim().uppercase() in setOf(
+                    "TEXTO", "TEXT", "LINK", "ENLACE", "URL"
                 )
+                val idFinal = itemActual?.id
+                    ?: itemGuardado.id?.takeIf { it.isNotBlank() }
+                    ?: UUID.randomUUID().toString()
+
+                val itemLimpio = ContenidoItemDto(
+                    id = idFinal,
+                    titulo = itemGuardado.titulo,
+                    tipo = itemGuardado.tipo,
+                    url = itemGuardado.url,
+                    contenidoMultimedia = if (esTextoOLink) null else itemGuardado.contenidoMultimedia
+                )
+
                 val idx = indiceEnEdicion
                 if (idx == null) {
-                    listaContenidos.add(nuevoItem)
+                    listaContenidos.add(itemLimpio)
                 } else if (idx in listaContenidos.indices) {
-                    listaContenidos[idx] = nuevoItem
+                    listaContenidos[idx] = itemLimpio
                 }
                 notificarCambios()
                 mostrarDialogo = false
@@ -261,64 +339,4 @@ fun DetalleCursoScreen(
             }
         )
     }
-}
-
-@Composable
-private fun DialogoFormularioContenidoItem(
-    contenidoInicial: ContenidoItemDto?,
-    onDismiss: () -> Unit,
-    onGuardar: (titulo: String, tipo: String, url: String) -> Unit
-) {
-    var tituloInput by remember(contenidoInicial) { mutableStateOf(contenidoInicial?.titulo ?: "") }
-    var tipoInput by remember(contenidoInicial) { mutableStateOf(contenidoInicial?.tipo ?: "LINK") }
-    var urlInput by remember(contenidoInicial) { mutableStateOf(contenidoInicial?.url ?: "") }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Text(
-                text = if (contenidoInicial == null) "Agregar Contenido" else "Editar Contenido",
-                fontWeight = FontWeight.Bold
-            )
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
-                    value = tituloInput,
-                    onValueChange = { tituloInput = it },
-                    label = { Text("Título") },
-                    singleLine = true
-                )
-                OutlinedTextField(
-                    value = tipoInput,
-                    onValueChange = { tipoInput = it.uppercase() },
-                    label = { Text("Tipo (LINK, PDF, VIDEO, OTRO)") },
-                    singleLine = true
-                )
-                OutlinedTextField(
-                    value = urlInput,
-                    onValueChange = { urlInput = it },
-                    label = { Text("URL o referencia") },
-                    singleLine = true
-                )
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    if (tituloInput.isNotBlank() && tipoInput.isNotBlank() && urlInput.isNotBlank()) {
-                        onGuardar(tituloInput.trim(), tipoInput.trim(), urlInput.trim())
-                    }
-                },
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1B5E20))
-            ) {
-                Text("Guardar", color = Color.White)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Cancelar", color = Color.Gray)
-            }
-        }
-    )
 }

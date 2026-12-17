@@ -1,5 +1,4 @@
 package com.example.myapplication.componentes.wiemodels.perfilWimodels
-
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -8,7 +7,9 @@ import androidx.lifecycle.viewModelScope
 import com.example.myapplication.apis.RetrofitClient
 import com.example.myapplication.componentes.CursoCardDto
 import com.example.myapplication.dtos.ActualizarCursoDto
+import com.example.myapplication.dtos.ContenidoItemDto
 import com.example.myapplication.dtos.CursoResponseDto
+import com.example.myapplication.dtos.StoredFileDto
 import com.example.myapplication.dtos.UserResponse
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -29,6 +30,42 @@ class CursoViewModel : ViewModel() {
     var mensajeError by mutableStateOf<String?>(null)
         private set
 
+    fun esTipoTextoOLink(tipo: String?): Boolean {
+        return when (tipo?.trim()?.lowercase()) {
+            "texto", "text", "link", "enlace", "url" -> true
+            else -> false
+        }
+    }
+
+    fun esContenidoMultimediaDescargable(item: ContenidoItemDto): Boolean {
+        // Ajusta `item.tipo` al nombre real del campo en tu ContenidoItemDto si se llama distinto
+        if (esTipoTextoOLink(item.tipo)) return false
+        return item.contenidoMultimedia != null
+    }
+
+    fun normalizarContenidoParaGuardar(
+        contenidos: List<ContenidoItemDto>
+    ): List<ContenidoItemDto> {
+        return contenidos.map { item ->
+            if (esTipoTextoOLink(item.tipo)) {
+                item.copy(contenidoMultimedia = null)
+            } else {
+                item
+            }
+        }
+    }
+
+    fun construirItemConArchivo(
+        baseItem: ContenidoItemDto,
+        archivoSubido: StoredFileDto?
+    ): ContenidoItemDto {
+        return if (esTipoTextoOLink(baseItem.tipo)) {
+            baseItem.copy(contenidoMultimedia = null)
+        } else {
+            baseItem.copy(contenidoMultimedia = archivoSubido)
+        }
+    }
+
     suspend fun construirCardsCursos(
         cursos: List<CursoResponseDto>
     ): List<CursoCardDto> {
@@ -38,7 +75,7 @@ class CursoViewModel : ViewModel() {
                     .getAsignaturaById(curso.idAsignatura)
                     .nombre
             } catch (e: CancellationException) {
-                throw e // nunca tragarse una cancelación de corrutina
+                throw e
             } catch (e: Exception) {
                 android.util.Log.e("ASIG_DEBUG", "Falló idAsignatura=${curso.idAsignatura}", e)
                 "Asignatura #${curso.idAsignatura}"
@@ -121,15 +158,16 @@ class CursoViewModel : ViewModel() {
         }
 
         val cursoObjetivo = cursoActual ?: cursosPersistidos.find { it.id == cursoId }
+        val contenidoNormalizado = body.contenido?.let { normalizarContenidoParaGuardar(it) }
 
         val bodyFinal: ActualizarCursoDto = when (rol) {
-            "administrador", "admin" -> body
+            "administrador", "admin" -> body.copy(contenido = contenidoNormalizado)
             "profesor" -> {
                 if (cursoObjetivo != null && cursoObjetivo.profesorId != usuario.id) {
                     mensajeError = "Solo puedes actualizar el contenido de tus propios cursos"
                     return
                 }
-                if (body.contenido == null) {
+                if (contenidoNormalizado == null) {
                     mensajeError = "Como profesor solo puedes actualizar el contenido del curso"
                     return
                 }
@@ -137,7 +175,7 @@ class CursoViewModel : ViewModel() {
                     codigo = null,
                     idAsignatura = null,
                     profesorId = null,
-                    contenido = body.contenido,
+                    contenido = contenidoNormalizado,
                     estudiantes = null
                 )
             }

@@ -35,6 +35,20 @@ fun HomeCursos(
     var profesorIdInput by remember {
         mutableStateOf(if (esProfesor) usuarioLogueado.id.toString() else "")
     }
+    var errorFormulario by remember { mutableStateOf<String?>(null) }
+
+    fun abrirDialogo() {
+        codigoInput = ""
+        asignaturaInput = ""
+        profesorIdInput = if (esProfesor) usuarioLogueado.id.toString() else ""
+        errorFormulario = null
+        mostrarDialogo = true
+    }
+
+    fun cerrarDialogo() {
+        errorFormulario = null
+        mostrarDialogo = false
+    }
 
     Box(
         modifier = Modifier
@@ -66,12 +80,7 @@ fun HomeCursos(
 
                 if (puedeCrear) {
                     Button(
-                        onClick = {
-                            codigoInput = ""
-                            asignaturaInput = ""
-                            profesorIdInput = if (esProfesor) usuarioLogueado.id.toString() else ""
-                            mostrarDialogo = true
-                        },
+                        onClick = { abrirDialogo() },
                         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1B5E20)),
                         shape = RoundedCornerShape(8.dp)
                     ) {
@@ -119,7 +128,7 @@ fun HomeCursos(
 
     if (mostrarDialogo && puedeCrear) {
         AlertDialog(
-            onDismissRequest = { mostrarDialogo = false },
+            onDismissRequest = { cerrarDialogo() },
             title = { Text(text = "Crear Nuevo Curso", fontWeight = FontWeight.Bold) },
             text = {
                 Column(
@@ -127,22 +136,41 @@ fun HomeCursos(
                 ) {
                     OutlinedTextField(
                         value = codigoInput,
-                        onValueChange = { codigoInput = it },
+                        onValueChange = {
+                            codigoInput = it
+                            errorFormulario = null
+                        },
                         label = { Text("Código (ej: DIEP-101)") },
-                        singleLine = true
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
                     )
                     OutlinedTextField(
                         value = asignaturaInput,
-                        onValueChange = { asignaturaInput = it },
+                        onValueChange = {
+                            asignaturaInput = it
+                            errorFormulario = null
+                        },
                         label = { Text("Nombre de la Asignatura") },
-                        singleLine = true
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
                     )
                     if (esAdmin) {
                         OutlinedTextField(
                             value = profesorIdInput,
-                            onValueChange = { profesorIdInput = it.filter { ch -> ch.isDigit() } },
+                            onValueChange = { raw ->
+                                profesorIdInput = raw.filter { ch -> ch.isDigit() }
+                                errorFormulario = null
+                            },
                             label = { Text("ID Profesor") },
-                            singleLine = true
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                    errorFormulario?.let { msg ->
+                        Text(
+                            text = msg,
+                            fontSize = 12.sp,
+                            color = Color.Red
                         )
                     }
                 }
@@ -150,21 +178,29 @@ fun HomeCursos(
             confirmButton = {
                 Button(
                     onClick = {
-                        val profId = if (esProfesor) {
-                            usuarioLogueado.id
-                        } else {
-                            profesorIdInput.toIntOrNull() ?: usuarioLogueado.id
-                        }
-
                         val codigoLimpio = codigoInput.trim()
                         val nombreAsigLimpio = asignaturaInput.trim()
 
-                        if (codigoLimpio.isNotBlank() && nombreAsigLimpio.isNotBlank()) {
-                            // La lista visible depende solo de cursosIniciales:
-                            // quien llama debe crear el curso en el backend y refrescar la lista.
-                            onCrearCurso(codigoLimpio, nombreAsigLimpio, profId)
-                            mostrarDialogo = false
+                        if (codigoLimpio.isBlank() || nombreAsigLimpio.isBlank()) {
+                            errorFormulario = "Completa el código y el nombre de la asignatura"
+                            return@Button
                         }
+
+                        val profId = if (esProfesor) {
+                            usuarioLogueado.id
+                        } else {
+                            profesorIdInput.toIntOrNull()
+                        }
+
+                        if (profId == null) {
+                            errorFormulario = "Ingresa un ID de profesor válido"
+                            return@Button
+                        }
+
+                        // La lista visible depende solo de cursosIniciales:
+                        // quien llama debe crear el curso en el backend y refrescar la lista.
+                        onCrearCurso(codigoLimpio, nombreAsigLimpio, profId)
+                        cerrarDialogo()
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1B5E20))
                 ) {
@@ -172,7 +208,7 @@ fun HomeCursos(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { mostrarDialogo = false }) {
+                TextButton(onClick = { cerrarDialogo() }) {
                     Text("Cancelar", color = Color.Gray)
                 }
             }

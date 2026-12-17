@@ -36,4 +36,13 @@ object RetrofitClient {
     val mensajesApi: MensajesApi by lazy {
         retrofit.create(MensajesApi::class.java)
     }
+
+    val archivosApi: Archivos by lazy {
+        Retrofit.Builder()
+            .baseUrl("https://savepdf-k20s.onrender.com/")   // sin /api/v1
+            .client(okHttpClient)
+            .addConverterFactory(GsonConverterFactory.create())
+            .build()
+            .create(Archivos::class.java)
+    }
 }

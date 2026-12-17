@@ -16,24 +16,17 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.example.myapplication.apis.RetrofitClient
-import com.example.myapplication.componentes.CursoCardDto
 import com.example.myapplication.componentes.Rutas
 import com.example.myapplication.componentes.logicaLogin
 import com.example.myapplication.componentes.nanbar
+import com.example.myapplication.componentes.wiemodels.perfilWimodels.ArchivosViewModel
 import com.example.myapplication.componentes.wiemodels.perfilWimodels.CursoViewModel
 import com.example.myapplication.componentes.wiemodels.perfilWimodels.MensajesViewModel
-import com.example.myapplication.componentes.toCursoCardDto
 import com.example.myapplication.dtos.ActualizarCursoDto
 import com.example.myapplication.dtos.CursoCreateDto
 import com.example.myapplication.dtos.CursoResponseDto
 import com.example.myapplication.dtos.MensajeHiloResponseDto
 import com.example.myapplication.dtos.UserResponse
-import com.example.myapplication.pages.DetalleCursoScreen
-import com.example.myapplication.pages.DetalleMensaje
-import com.example.myapplication.pages.HomeCursos
-import com.example.myapplication.pages.PerfilVita
-import com.example.myapplication.pages.VistaLog
-import com.example.myapplication.pages.mensajes
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -56,7 +49,6 @@ fun Main(sessionViewModel: SessionViewModel = viewModel()) {
     val usuario: UserResponse? = sessionViewModel.usuarioLogeado
 
     if (usuario == null) {
-        // Login y registro unidos, separados de las rutas principales
         AuthFlow(
             vistaLogin = logVista,
             onLoginExitoso = { usuarioAutenticado: UserResponse ->
@@ -79,6 +71,7 @@ fun inicio(
     val navController = rememberNavController()
     val cursoViewModel: CursoViewModel = viewModel()
     val mensajesViewModel: MensajesViewModel = viewModel()
+    val archivosViewModel: ArchivosViewModel = viewModel() // NUEVO
     var usuarioActual by remember(usuario) { mutableStateOf(usuario) }
 
     Scaffold(
@@ -92,7 +85,8 @@ fun inicio(
             composable(Rutas.Asignaturas.route) {
                 CursosRu(
                     usuario = usuarioActual,
-                    cursoViewModel = cursoViewModel
+                    cursoViewModel = cursoViewModel,
+                    archivosViewModel = archivosViewModel // NUEVO
                 )
             }
             composable(Rutas.Perfil.route) {
@@ -114,17 +108,16 @@ fun inicio(
     }
 }
 
-
 @Composable
 fun CursosRu(
     usuario: UserResponse,
     cursosIniciales: List<CursoResponseDto> = emptyList(),
-    cursoViewModel: CursoViewModel = viewModel()
+    cursoViewModel: CursoViewModel = viewModel(),
+    archivosViewModel: ArchivosViewModel = viewModel() // NUEVO
 ) {
     val scope = rememberCoroutineScope()
     var cursoSeleccionadoId by remember { mutableStateOf<Int?>(null) }
 
-    // El ViewModel trae los cursos y construye los cards dentro de su corrutina
     LaunchedEffect(usuario.id, usuario.rolId, cursosIniciales) {
         cursoViewModel.resolverCursos(
             cursosParametro = cursosIniciales,
@@ -132,7 +125,6 @@ fun CursosRu(
         )
     }
 
-    // Una sola declaración de cards: se lee del estado del ViewModel
     val cards = cursoViewModel.cursosCards
 
     val cursoSeleccionadoCard = cursoSeleccionadoId?.let { id ->
@@ -149,7 +141,6 @@ fun CursosRu(
             onCrearCurso = { codigo, nombreAsignatura, profesorId ->
                 scope.launch {
                     try {
-                        // Buscar el idAsignatura comparando el NOMBRE escrito con los nombres de los cards
                         val idAsignatura = cursoViewModel.cursosPersistidos
                             .firstOrNull { curso ->
                                 cards.find { it.id == curso.id }
@@ -176,7 +167,6 @@ fun CursosRu(
                             )
                         )
 
-                        // Refrescar la lista desde el backend
                         cursoViewModel.resolverCursos(
                             cursosParametro = emptyList(),
                             usuario = usuario
@@ -193,6 +183,7 @@ fun CursosRu(
         DetalleCursoScreen(
             curso = cursoSeleccionadoCard,
             usuarioLogueado = usuario,
+            archivosViewModel = archivosViewModel, // NUEVO (el que faltaba)
             onVolver = {
                 cursoSeleccionadoId = null
             },
@@ -206,6 +197,7 @@ fun CursosRu(
         )
     }
 }
+
 @Composable
 fun MensajesRu(
     usuario: UserResponse,
@@ -219,7 +211,6 @@ fun MensajesRu(
         mensajesViewModel.hilosCurso.find { it.id == id }
     }
 
-    // 1) Cargar los cursos si todavía no están
     LaunchedEffect(usuario.id, usuario.rolId) {
         if (cursoViewModel.cursosCards.isEmpty()) {
             cursoViewModel.resolverCursos(
@@ -229,7 +220,6 @@ fun MensajesRu(
         }
     }
 
-    // 2) Cargar los hilos del usuario (alumno: remitenteId, profesor: profesorId)
     LaunchedEffect(cursoViewModel.cursosCards, cursoId) {
         if (cursoId == null) {
             mensajesViewModel.cargarHilosDelUsuario(
@@ -239,7 +229,6 @@ fun MensajesRu(
         }
     }
 
-    // 3) Cargar los nombres de los usuarios que aparecen en el hilo abierto
     LaunchedEffect(hiloActual) {
         hiloActual?.let { mensajesViewModel.cargarNombresUsuarios(it) }
     }

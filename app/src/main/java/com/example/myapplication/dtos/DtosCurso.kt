@@ -1,9 +1,8 @@
 package com.example.myapplication.dtos
-
+import com.google.gson.annotations.SerializedName
 enum class TipoContenido {
     PDF,
     LINK,
-    VIDEO,
     OTRO
 }
 
@@ -11,7 +10,18 @@ data class ContenidoItemDto(
     val id: String? = null,
     val titulo: String,
     val tipo: String, // ej: "PDF", "LINK", "VIDEO"
-    val url: String
+    val url: String?,
+    val contenidoMultimedia:StoredFileDto? = null
+)
+
+data class StoredFileDto(
+    val id: String,
+    val path: String,
+    val filename: String,
+    @SerializedName("media_type")
+    val mediaType: String,
+    @SerializedName("size_bytes")
+    val sizeBytes: Long
 )
 
 data class CursoCreateDto(
